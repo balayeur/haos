@@ -1,0 +1,430 @@
+# ------------------------------------------------------------------------------------
+
+# OK ------------------------------------------------------------------------------------
+
+# ------------------------------------------------------------------------------------
+modbus:
+  - name: deye_sg06
+    type: rtuovertcp
+    host: 192.168.1.71
+    port: 502
+    delay: 1
+    message_wait_milliseconds: 100
+    timeout: 5
+    # retries: 3
+    sensors:
+
+      #########################
+      #       BATTERY
+      #########################
+
+      - name: "Deye Battery Temperature"
+        unique_id: deye_battery_temp
+        slave: 1
+        address: 182
+        input_type: holding
+        data_type: int16
+        offset: -1000
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+
+      - name: "Deye Battery Voltage"
+        unique_id: deye_battery_voltage
+        slave: 1
+        address: 183
+        input_type: holding
+        data_type: int16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+
+      - name: "Deye Battery SOC"
+        unique_id: deye_battery_soc
+        slave: 1
+        address: 184
+        input_type: holding
+        data_type: uint16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "%"
+        device_class: battery
+        state_class: measurement
+
+      - name: "Deye Battery Power"
+        unique_id: deye_battery_power
+        slave: 1
+        address: 190
+        input_type: holding
+        data_type: int16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Deye Battery Current"
+        unique_id: deye_battery_current
+        slave: 1
+        address: 191
+        input_type: holding
+        data_type: int16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+
+      #########################
+      #          PV
+      #########################
+
+     - name: "Deye PV1 Voltage"
+        unique_id: deye_pv1_voltage
+        slave: 1
+        address: 109
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+
+      - name: "Deye PV1 Current"
+        unique_id: deye_pv1_current
+        slave: 1
+        address: 110
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+
+      - name: "Deye PV2 Voltage"
+        unique_id: deye_pv2_voltage
+        slave: 1
+        address: 111
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+
+      - name: "Deye PV2 Current"
+        unique_id: deye_pv2_current
+        slave: 1
+        address: 112
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "A"
+        device_class: current
+        state_class: measurement
+
+      - name: "Deye PV1 Power"
+        unique_id: deye_pv1_power
+        slave: 1
+        address: 186
+        input_type: holding
+        data_type: uint16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      - name: "Deye PV2 Power"
+        unique_id: deye_pv2_power
+        slave: 1
+        address: 187
+        input_type: holding
+        data_type: uint16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      #########################
+      #         GRID
+      #########################
+      
+      - name: "Deye Grid Frequency"
+        unique_id: deye_grid_frequency
+        slave: 1
+        address: 79
+        input_type: holding
+        data_type: uint16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: "Hz"
+        device_class: frequency
+        state_class: measurement
+
+      - name: "Deye Grid Voltage"
+        unique_id: deye_grid_voltage
+        slave: 1
+        address: 150
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "V"
+        device_class: voltage
+        state_class: measurement
+      
+      - name: "Deye Grid L1 Power"
+        unique_id: deye_grid_l1_power
+        slave: 1
+        address: 169
+        input_type: holding
+        data_type: int16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+      
+      - name: "Deye Grid External CT Power"
+        unique_id: deye_grid_external_ct_power
+        slave: 1
+        address: 172
+        input_type: holding
+        data_type: int16
+        scale: 1
+        precision: 0
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+
+      #########################
+      #        COUNTER
+      #########################
+
+      - name: "Deye Daily PV Energy"
+        unique_id: deye_daily_pv_energy
+        slave: 1 # адрес устройства Modbus
+        address: 108
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        scan_interval: 60
+
+      - name: "Deye Total PV Energy"
+        unique_id: deye_total_pv_energy
+        slave: 1
+        address: 96
+        # count: 2
+        input_type: holding
+        data_type: uint32
+        swap: word
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Daily Battery Charge"
+        unique_id: deye_daily_battery_charge
+        slave: 1
+        address: 70
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        scan_interval: 60
+
+      - name: "Deye Daily Battery Discharge"
+        unique_id: deye_daily_battery_discharge
+        slave: 1
+        address: 71
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+        scan_interval: 60
+
+      - name: "Deye Daily Grid Import Energy"
+        unique_id: deye_daily_grid_import_energy
+        slave: 1
+        address: 76
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Total Grid Import Energy"
+        unique_id: deye_total_grid_import_energy
+        slave: 1
+        address: 78
+        #count: 2
+        input_type: holding
+        data_type: uint32
+        swap: word
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Daily Grid Export Energy"
+        unique_id: deye_daily_grid_export_energy
+        slave: 1
+        address: 77
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Total Grid Export Energy"
+        unique_id: deye_total_grid_export_energy
+        slave: 1
+        address: 81
+        #count: 2
+        input_type: holding
+        data_type: uint32
+        swap: word
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Daily Load Energy"
+        unique_id: deye_daily_load_energy
+        slave: 1
+        address: 84
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      - name: "Deye Total Load Energy"
+        unique_id: deye_total_load_energy
+        slave: 1
+        address: 85
+        #count: 2
+        input_type: holding
+        data_type: uint32
+        swap: word
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "kWh"
+        device_class: energy
+        state_class: total_increasing
+
+      #########################
+      # INVERTER STATUS & TEMP
+      #########################
+
+      - name: "Deye Inverter Operating Status"
+        unique_id: deye_inverter_operating_status
+        slave: 1
+        address: 59
+        input_type: holding
+        data_type: uint16
+        scan_interval: 15
+
+      - name: "Deye Inverter DC Temperature"
+        unique_id: deye_inverter_dc_temperature
+        slave: 1
+        address: 90
+        input_type: holding
+        data_type: int16
+        scale: 0.1
+        offset: -100           # (x - 1000) / 10
+        precision: 1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        scan_interval: 15
+
+      - name: "Deye Inverter Temperature"
+        unique_id: deye_inverter_temperature
+        slave: 1
+        address: 91
+        input_type: holding
+        data_type: int16
+        scale: 0.1
+        offset: -100
+        precision: 1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        scan_interval: 15
+
+      - name: "Inverter AC Frequency"
+        unique_id: deye_inverter_ac_frequency
+        slave: 1
+        address: 193
+        input_type: holding
+        data_type: uint16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: "Hz"
+        device_class: frequency
+        scan_interval: 15
+
+      - name: "Deye Inverter AC Voltage"
+        unique_id: deye_inverter_ac_voltage
+        slave: 1
+        address: 154
+        input_type: holding
+        data_type: uint16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "V"
+        device_class: voltage
+        scan_interval: 15
+
+      - name: "Deye Inverter AC Current"
+        unique_id: deye_inverter_ac_current
+        slave: 1
+        address: 164
+        input_type: holding
+        data_type: int16
+        scale: 0.01
+        precision: 2
+        unit_of_measurement: "A"
+        device_class: current
+        scan_interval: 15
+
+      - name: "Deye Inverter Active Power"
+        unique_id: deye_inverter_active_power
+        slave: 1
+        address: 175
+        input_type: holding
+        data_type: int16
+        unit_of_measurement: "W"
+        device_class: power
+        state_class: measurement
+        scan_interval: 15

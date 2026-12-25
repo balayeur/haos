@@ -1,0 +1,27 @@
+
+Слушает ли ser2net порт 502. На Raspberry Pi выполните:
+sudo ss -ltnp | grep ser2net
+
+Если строки нет, ser2net не запущен:
+sudo systemctl status ser2net
+
+Достижимость порта с другой машины. Например, с компьютера в той же сети:
+nc -vz 192.168.1.71 502
+
+journalctl -u ser2net -n 30
+
+ls -1 /dev/serial/by-id/
+
+ls -l /dev/ttyUSB* /dev/serial/by-path/
+
+udevadm info --query=path --name=/dev/ttyUSB0 
+и то же для ttyUSB1 
+(или udevadm info -a -n /dev/ttyUSB0 | grep -E "KERNELS|ATTRS\{idVendor\}|ATTRS\{idProduct\}|serial").
+
+/etc/udev/rules.d/99-rs485.rules
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", KERNELS=="1-1.2", SYMLINK+="rs485_inverter", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", KERNELS=="1-1.1.3", SYMLINK+="rs485_bms", MODE="0660", GROUP="dialout"
+
+sudo udevadm control --reload-rules
+sudo udevadm trigger --subsystem-match=tty
+ls -l /dev/rs485_*

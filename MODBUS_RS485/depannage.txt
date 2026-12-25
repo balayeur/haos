@@ -1,0 +1,25 @@
+Проверьте связь с инвертором в обход Home Assistant
+
+Это отделяет проблему шины от проблемы интеграции. На Raspberry Pi:
+
+sudo systemctl stop ser2net
+sudo apt install mbpoll
+mbpoll -m rtu -a 1 -b 9600 -P none -d 8 -s 1 -0 -t 4 -r 59 -c 1 \
+  /dev/serial/by-id/usb-Silicon_Labs_CP2103_USB_to_UART_Bridge_Controller_0001-if00-port0
+
+Регистр 59 — это состояние инвертора, и в ответ должно прийти число (обычно 2). 
+Если ответа нет, попробуйте -a 0, -a 2 и другие скорости (-b 19200, -b 4800). 
+После теста запустите ser2net обратно: sudo systemctl start ser2net.
+
+####################################################################################
+
+Включите подробный лог в configuration.yaml и перезапустите Home Assistant:
+
+yaml
+logger:
+  default: warning
+  logs:
+    custom_components.deye_modbus: debug
+    pymodbus: debug
+
+####################################################################################
