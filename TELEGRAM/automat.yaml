@@ -1,0 +1,226 @@
+# ============================================================
+# Это текущая автомаизация оптимизированная Claude но пока не тестированная
+# ============================================================
+
+alias: 'Telegram: Управление и Статус (Объединенный бот)'
+description: Главное меню, статус, бойлер, кондиционер, температуры
+mode: queued          # вместо single: быстрые нажатия кнопок не теряются
+max: 5
+
+triggers:
+  - trigger: state
+    entity_id: event.ha_conso_electrique_update_event
+
+conditions:
+  - condition: template
+    value_template: "{{ trigger.to_state.attributes.event_type in ['telegram_command', 'telegram_callback'] }}"
+
+variables:
+  attrs: "{{ trigger.to_state.attributes }}"
+  is_cb: "{{ attrs.event_type == 'telegram_callback' }}"
+
+  # --- ЕДИНЫЙ идентификатор действия (команда или callback) ---
+  raw_act: "{{ (attrs.data if is_cb else attrs.command) | default('', true) }}"
+  aliases:                       # синонимы команд
+    /start: /go_back
+    /status: /get_status
+  act: "{{ aliases.get(raw_act, raw_act) }}"
+
+  # --- контекст ответа: передаётся в скрипт ОДНИМ параметром ---
+  ctx:
+    event_type: "{{ attrs.event_type }}"
+    chat_id: "{{ attrs.chat_id }}"
+    message_id: "{{ attrs.message.message_id if is_cb else none }}"
+    callback_query_id: "{{ attrs.id if is_cb else none }}"
+
+  # --- таблица: действие -> какой сущностью переключать ---
+  toggles:
+    /stage1_toggle:     switch.burnerroom_boiler_heater_stage_1
+    /stage2_toggle:     switch.sonoff_10006f80ba
+    /auto_toggle:       automation.boiler_execution_layer_v2
+    /clim_pwr_toggle:   switch.sonoff_10009cdd2e
+    /dyson_pwr_toggle:  switch.prise_dyson
+    /clim_auto_toggle:  automation.clim_solar_power_optimization_loop_variables
+
+  # --- таблица: действие -> какой экран показать ---
+  menu_of:
+    /go_back:           main
+    /get_status:        status
+    /boiler_menu:       boiler
+    /stage1_toggle:     boiler
+    /stage2_toggle:     boiler
+    /auto_toggle:       boiler
+    /clim_menu:         clim
+    /clim_pwr_toggle:   clim
+    /dyson_pwr_toggle:  clim
+    /clim_auto_toggle:  clim
+    /clim_temp_select:  clim_temp
+    /temp_menu:         temp
+  menu: >-
+    {{ 'clim' if act.startswith('/clim_set_temp_') else menu_of.get(act, '') }}
+
+actions:
+  # ---------- 1. Побочные действия (одно место вместо шести if) ----------
+  - if: "{{ act in toggles }}"
+    then:
+      - action: homeassistant.toggle      # работает и для switch, и для automation
+        target:
+          entity_id: "{{ toggles[act] }}"
+      - delay:
+          milliseconds: 700               # даём устройству обновить состояние до отрисовки
+
+  - if: "{{ act.startswith('/clim_set_temp_') }}"
+    then:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.clim_target_temp
+        data:
+          option: "{{ act.replace('/clim_set_temp_', '') }}"
+
+  # ---------- 2. Неизвестная команда -> выходим ----------
+  - condition: template
+    value_template: "{{ menu != '' }}"
+
+  # ---------- 3. Отрисовка экрана ----------
+  - choose:
+      # ----- Главное меню -----
+      - conditions: "{{ menu == 'main' }}"
+        sequence:
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: '🤖 Домашний ассистент готов. Выберите действие:'
+              inline_keyboard:
+                - 📊 Статус электростанции:/get_status
+                - 🔥 Управление бойлером:/boiler_menu
+                - ❄️ Управление кондиционером:/clim_menu
+                - 🌡️ Температура в доме:/temp_menu
+
+      # ----- Статус -----
+      - conditions: "{{ menu == 'status' }}"
+        sequence:
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: |
+                📊 **Состояние системы (Обновлено в {{ now().strftime('%H:%M:%S') }}):**
+
+                ☀️ **PV:** {{ states('sensor.deye_pv_total_power') | float(0) }} W
+                🔋 **Battery:** {{ states('sensor.deye_battery_power') | float(0) }} W
+                📈 **SOC:** {{ states('sensor.deye_battery_soc') | float(0) }} %
+                🔌 **Grid:** {{ states('sensor.shellypro3em_ece334f6c7d0_energy_meter_2_power') | float(0) }} W
+                🏠 **Load:** {{ states('sensor.home_consumption_shelly') | float(0) }} W
+
+                🔥 **Boiler temp:** {{ states('sensor.burnerroom_temperature_boiler') | float(0) | round(2) }} °C
+                ⚡ **Boiler daily:** {{ states('sensor.boiler_conso_counter') | float(0) | round(2) }} kWh
+                🤖 **Automate:** {{ '🟢 On' if is_state('automation.boiler_execution_layer_v2', 'on') else '🔴 Off' }}
+              inline_keyboard:
+                - 🔄 Обновить:/get_status, ⬅️ Назад:/go_back
+
+      # ----- Бойлер -----
+      - conditions: "{{ menu == 'boiler' }}"
+        sequence:
+          - variables:
+              st1: "{{ is_state('switch.burnerroom_boiler_heater_stage_1', 'on') }}"
+              st2: "{{ is_state('switch.sonoff_10006f80ba', 'on') }}"
+              auto: "{{ is_state('automation.boiler_execution_layer_v2', 'on') }}"
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: |
+                🔥 **Управление водонагревателем:**
+
+                🌡️ **Температура:** {{ states('sensor.burnerroom_temperature_boiler') | float(0) | round(2) }} °C
+                ⚡ **Расход за день:** {{ states('sensor.boiler_conso_counter') | float(0) | round(2) }} kWh
+                🔌 **Мощность ТЭН Sonoff:** {{ states('sensor.sonoff_10006f80ba_energy') | float(0) | round(1) }} W
+
+                ---
+                ⚙️ **Текущее состояние:**
+                • ТЭН Sonoff: {{ '🟢 Включен' if st2 else '⚪ Выключен' }}
+                • ТЭН ESP: {{ '🟢 Включен' if st1 else '⚪ Выключен' }}
+                • Автоматизация: {{ '🟢 Включена' if auto else '🔴 Выключена' }}
+              inline_keyboard:
+                - "{{ '🔴 Выключить ТЭН Sonoff' if st2 else '🟢 Включить ТЭН Sonoff' }}:/stage2_toggle"
+                - "{{ '🔴 Выключить ТЭН ESP' if st1 else '🟢 Включить ТЭН ESP' }}:/stage1_toggle"
+                - "{{ '🛑 Выключить авто-режим' if auto else '▶️ Включить авто-режим' }}:/auto_toggle"
+                - 🔄 Обновить:/boiler_menu, ⬅️ Назад:/go_back
+
+      # ----- Кондиционер -----
+      - conditions: "{{ menu == 'clim' }}"
+        sequence:
+          - variables:
+              sonoff_on: "{{ is_state('switch.sonoff_10009cdd2e', 'on') }}"
+              dyson_on: "{{ is_state('switch.prise_dyson', 'on') }}"
+              auto: "{{ is_state('automation.clim_solar_power_optimization_loop_variables', 'on') }}"
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: |
+                ❄️ **Управление кондиционером:**
+
+                ⚡ **Избыток мощности:** {{ states('sensor.net_excess_power') | float(0) | round(1) }} W
+                🔌 **Мощность Sonoff:** {{ states('sensor.sonoff_10009cdd2e_power') | float(0) | round(1) }} W
+                🌀 **Мощность Dyson:** {{ states('sensor.prise_dyson_puissance') | float(0) | round(1) }} W
+                🌡️ **Целевая температура:** {{ states('input_select.clim_target_temp') }}
+                📝 **Последняя команда:** {{ states('input_text.last_clim_command') }}
+
+                ---
+                ⚙️ **Текущее состояние:**
+                • Розетка Sonoff: {{ '🟢 Включена' if sonoff_on else '⚪ Выключена' }}
+                • Розетка Dyson: {{ '🟢 Включена' if dyson_on else '⚪ Выключена' }}
+                • Авто-оптимизация: {{ '🟢 Включена' if auto else '🔴 Выключена' }}
+              inline_keyboard:
+                - "{{ '🔴 Выкл. розетку Sonoff' if sonoff_on else '🟢 Вкл. розетку Sonoff' }}:/clim_pwr_toggle"
+                - "{{ '🔴 Выкл. сплит Dyson' if dyson_on else '🟢 Вкл. сплит Dyson' }}:/dyson_pwr_toggle"
+                - "{{ '🛑 Выключить оптимизацию' if auto else '▶️ Включить оптимизацию' }}:/clim_auto_toggle"
+                - 🌡️ Изменить целевую темп.:/clim_temp_select
+                - 🔄 Обновить:/clim_menu, ⬅️ Назад:/go_back
+
+      # ----- Выбор температуры (кнопки генерируются циклом) -----
+      - conditions: "{{ menu == 'clim_temp' }}"
+        sequence:
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: 🌡️ **Выберите целевую температуру:**
+              inline_keyboard: >-
+                {% set ns = namespace(rows=[]) %}
+                {% for start in range(16, 32, 4) %}
+                  {% set r = namespace(items=[]) %}
+                  {% for t in range(start, start + 4) %}
+                    {% set r.items = r.items + [t ~ '°C:/clim_set_temp_' ~ t] %}
+                  {% endfor %}
+                  {% set ns.rows = ns.rows + [r.items | join(', ')] %}
+                {% endfor %}
+                {{ ns.rows + ['🛑 Off:/clim_set_temp_Off', '⬅️ Назад к кондиционеру:/clim_menu'] }}
+
+      # ----- Температуры в доме (датчики — данные, а не копипаста) -----
+      - conditions: "{{ menu == 'temp' }}"
+        sequence:
+          - variables:
+              floors:
+                '🏠 Жилой этаж':
+                  Гостиная: sensor.aqara_temp_humidity_sensor_temperature_2
+                  Кухня: sensor.aqara_temp_humidity_sensor_temperature_3
+                  Большая комната: sensor.aqara_temp_humidity_sensor_temperature_8
+                  Спальня: sensor.aqara_temp_humidity_sensor_temperature_7
+                '🛖 Цокольный этаж':
+                  Котельная: sensor.aqara_temp_humidity_sensor_temperature
+                  Летняя кухня: sensor.aqara_temp_humidity_sensor_temperature_6
+                  Гараж: sensor.aqara_temp_humidity_sensor_temperature_4
+                  Резерв: sensor.aqara_temp_humidity_sensor_temperature_5
+          - action: script.telegram_response
+            data:
+              ctx: "{{ ctx }}"
+              message: |
+                🌡️ **Температура в доме (Обновлено в {{ now().strftime('%H:%M') }}):**
+                {% for floor, rooms in floors.items() %}
+
+                **{{ floor }}:**
+                {%- for name, sensor in rooms.items() %}
+                • {{ name }}: **{{ states(sensor) | float(0) | round(1) }} °C**
+                {%- endfor %}
+                {%- endfor %}
+              inline_keyboard:
+                - 🔄 Обновить:/temp_menu, ⬅️ Назад:/go_back
+

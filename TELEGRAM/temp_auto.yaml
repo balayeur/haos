@@ -1,0 +1,375 @@
+alias: 'Telegram: Управление и Статус (Объединенный бот)'
+description: Главное меню, статус системы, управление бойлером, кондиционером и температуры
+triggers:
+  - trigger: state
+    entity_id:
+      - event.ha_conso_electrique_update_event
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.to_state.attributes.event_type in ['telegram_command',
+      'telegram_callback'] }}
+actions:
+  - variables:
+      event_type: '{{ trigger.to_state.attributes.event_type }}'
+      chat_id: '{{ trigger.to_state.attributes.chat_id }}'
+      cmd: '{{ trigger.to_state.attributes.command | default('''', true) }}'
+      cb_data: '{{ trigger.to_state.attributes.data | default('''', true) }}'
+      message_id: >-
+        {{ trigger.to_state.attributes.message.message_id if event_type ==
+        'telegram_callback' else null }}
+      cb_id: >-
+        {{ trigger.to_state.attributes.id if event_type == 'telegram_callback'
+        else null }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ cmd == ''/start'' or cb_data == ''/go_back'' }}'
+        sequence:
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: '🤖 Домашний ассистент готов. Выберите действие:'
+              inline_keyboard:
+                - 📊 Статус электростанции:/get_status
+                - 🔥 Управление бойлером:/boiler_menu
+                - ❄️ Управление кондиционером:/clim_menu
+                - 🌡️ Температура в доме:/temp_menu
+      - conditions:
+          - condition: template
+            value_template: '{{ cmd == ''/status'' or cb_data == ''/get_status'' }}'
+        sequence:
+          - variables:
+              pv_power: '{{ states(''sensor.deye_pv_total_power'') | float(0) }}'
+              battery_power_net: '{{ states(''sensor.deye_battery_power'') | float(0) }}'
+              battery_soc: '{{ states(''sensor.deye_battery_soc'') | float(0) }}'
+              grid_power: >-
+                {{
+                states('sensor.shellypro3em_ece334f6c7d0_energy_meter_2_power')
+                | float(0) }}
+              load_power: '{{ states(''sensor.home_consumption_shelly'') | float(0) }}'
+              temperature_boiler: >-
+                {{ states('sensor.burnerroom_temperature_boiler') | float(0) |
+                round(2) }}
+              boiler_conso_daily: >-
+                {{ states('sensor.boiler_conso_counter') | float(0) | round(2)
+                }}
+              boiler_auto_status: >-
+                {{ '🟢 On' if is_state('automation.boiler_execution_layer_v2',
+                'on') else '🔴 Off' }}
+              status_text: >
+                📊 **Состояние системы (Обновлено в {{
+                now().strftime('%H:%M:%S') }}):**
+
+
+                ☀️ **PV:** {{ pv_power }} W  
+
+                🔋 **Battery:** {{ battery_power_net }} W  
+
+                📈 **SOC:** {{ battery_soc }} %  
+
+                🔌 **Grid:** {{ grid_power }} W  
+
+                🏠 **Load:** {{ load_power }} W
+
+
+                🔥 **Boiler temp:** {{ temperature_boiler }} °C 
+
+                ⚡ **Boiler daily:** {{ boiler_conso_daily }} kWh 
+
+                🤖 **Automate:** {{ boiler_auto_status }}
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: '{{ status_text }}'
+              inline_keyboard:
+                - 🔄 Обновить:/get_status, ⬅️ Назад:/go_back
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ cmd in ['/boiler_menu', '/stage1_toggle', '/stage2_toggle',
+              '/auto_toggle'] or 
+                 cb_data in ['/boiler_menu', '/stage1_toggle', '/stage2_toggle', '/auto_toggle'] }}
+        sequence:
+          - if:
+              - condition: template
+                value_template: '{{ cmd == ''/stage1_toggle'' or cb_data == ''/stage1_toggle'' }}'
+            then:
+              - action: switch.toggle
+                target:
+                  entity_id: switch.burnerroom_boiler_heater_stage_1
+          - if:
+              - condition: template
+                value_template: '{{ cmd == ''/stage2_toggle'' or cb_data == ''/stage2_toggle'' }}'
+            then:
+              - action: switch.toggle
+                target:
+                  entity_id: switch.sonoff_10006f80ba
+          - if:
+              - condition: template
+                value_template: '{{ cmd == ''/auto_toggle'' or cb_data == ''/auto_toggle'' }}'
+            then:
+              - action: automation.toggle
+                target:
+                  entity_id: automation.boiler_execution_layer_v2
+                data: {}
+          - variables:
+              temp_boiler: >-
+                {{ states('sensor.burnerroom_temperature_boiler') | float(0) |
+                round(2) }}
+              conso_daily: >-
+                {{ states('sensor.boiler_conso_counter') | float(0) | round(2)
+                }}
+              sonoff_pwr: >-
+                {{ states('sensor.sonoff_10006f80ba_energy') | float(0) |
+                round(1) }}
+              st1_state: '{{ is_state(''switch.burnerroom_boiler_heater_stage_1'', ''on'') }}'
+              st2_state: '{{ is_state(''switch.sonoff_10006f80ba'', ''on'') }}'
+              auto_state: '{{ is_state(''automation.boiler_execution_layer_v2'', ''on'') }}'
+              btn_st2: >-
+                {{ '🔴 Выключить ТЭН Sonoff' if st2_state else '🟢 Включить ТЭН
+                Sonoff' }}:/stage2_toggle
+              btn_st1: >-
+                {{ '🔴 Выключить ТЭН ESP' if st1_state else '🟢 Включить ТЭН
+                ESP' }}:/stage1_toggle
+              btn_auto: >-
+                {{ '🛑 Выключить авто-режим' if auto_state else '▶️ Включить
+                авто-режим' }}:/auto_toggle
+              boiler_text: >
+                🔥 **Управление водонагревателем:**
+
+
+                🌡️ **Температура:** {{ temp_boiler }} °C
+
+                ⚡ **Расход за день:** {{ conso_daily }} kWh 
+
+                🔌 **Мощность ТЭН Sonoff:** {{ sonoff_pwr }} W
+
+
+                ---
+
+                ⚙️ **Текущее состояние:**
+
+                • ТЭН Sonoff: {{ '🟢 Включен' if st2_state else '⚪ Выключен' }}
+
+                • ТЭН ESP: {{ '🟢 Включен' if st1_state else '⚪ Выключен' }}
+
+                • Автоматизация: {{ '🟢 Включена' if auto_state else '🔴
+                Выключена' }}
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: '{{ boiler_text }}'
+              inline_keyboard:
+                - '{{ btn_st2 }}'
+                - '{{ btn_st1 }}'
+                - '{{ btn_auto }}'
+                - 🔄 Обновить:/boiler_menu, ⬅️ Назад:/go_back
+      - conditions:
+          - condition: template
+            value_template: '{{ cmd == ''/clim_temp_select'' or cb_data == ''/clim_temp_select'' }}'
+        sequence:
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: 🌡️ **Выберите целевую температуру:**
+              inline_keyboard:
+                - >-
+                  16°C:/clim_set_temp_16, 17°C:/clim_set_temp_17,
+                  18°C:/clim_set_temp_18, 19°C:/clim_set_temp_19
+                - >-
+                  20°C:/clim_set_temp_20, 21°C:/clim_set_temp_21,
+                  22°C:/clim_set_temp_22, 23°C:/clim_set_temp_23
+                - >-
+                  24°C:/clim_set_temp_24, 25°C:/clim_set_temp_25,
+                  26°C:/clim_set_temp_26, 27°C:/clim_set_temp_27
+                - >-
+                  28°C:/clim_set_temp_28, 29°C:/clim_set_temp_29,
+                  30°C:/clim_set_temp_30, 31°C:/clim_set_temp_31
+                - 🛑 Off:/clim_set_temp_Off
+                - ⬅️ Назад к кондиционеру:/clim_menu
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ cmd in ['/clim_menu', '/clim_pwr_toggle', '/dyson_pwr_toggle',
+              '/clim_auto_toggle'] or 
+                 cb_data in ['/clim_menu', '/clim_pwr_toggle', '/dyson_pwr_toggle', '/clim_auto_toggle'] or
+                 cb_data.startswith('/clim_set_temp_') }}
+        sequence:
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ cmd == '/clim_pwr_toggle' or cb_data == '/clim_pwr_toggle'
+                  }}
+            then:
+              - action: switch.toggle
+                target:
+                  entity_id: switch.sonoff_10009cdd2e
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ cmd == '/dyson_pwr_toggle' or cb_data ==
+                  '/dyson_pwr_toggle' }}
+            then:
+              - action: switch.toggle
+                target:
+                  entity_id: switch.prise_dyson
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ cmd == '/clim_auto_toggle' or cb_data ==
+                  '/clim_auto_toggle' }}
+            then:
+              - action: automation.toggle
+                target:
+                  entity_id: automation.clim_solar_power_optimization_loop_variables
+          - if:
+              - condition: template
+                value_template: '{{ cb_data.startswith(''/clim_set_temp_'') }}'
+            then:
+              - action: input_select.select_option
+                target:
+                  entity_id: input_select.clim_target_temp
+                data:
+                  option: '{{ cb_data.replace(''/clim_set_temp_'', '''') }}'
+          - variables:
+              clim_pwr_state: '{{ is_state(''switch.sonoff_10009cdd2e'', ''on'') }}'
+              dyson_pwr_state: '{{ is_state(''switch.prise_dyson'', ''on'') }}'
+              excess_pwr: '{{ states(''sensor.net_excess_power'') | float(0) | round(1) }}'
+              clim_pwr: >-
+                {{ states('sensor.sonoff_10009cdd2e_power') | float(0) |
+                round(1) }}
+              dyson_pwr: >-
+                {{ states('sensor.prise_dyson_puissance') | float(0) | round(1)
+                }}
+              last_cmd: '{{ states(''input_text.last_clim_command'') }}'
+              target_temp: '{{ states(''input_select.clim_target_temp'') }}'
+              clim_auto_state: >-
+                {{
+                is_state('automation.clim_solar_power_optimization_loop_variables',
+                'on') }}
+              btn_clim_pwr: >-
+                {{ '🔴 Выкл. розетку Sonoff' if clim_pwr_state else '🟢 Вкл.
+                розетку Sonoff' }}:/clim_pwr_toggle
+              btn_dyson_pwr: >-
+                {{ '🔴 Выкл. сплит Dyson' if dyson_pwr_state else '🟢 Вкл. сплит
+                Dyson' }}:/dyson_pwr_toggle
+              btn_clim_auto: >-
+                {{ '🛑 Выключить оптимизацию' if clim_auto_state else '▶️
+                Включить оптимизацию' }}:/clim_auto_toggle
+              clim_text: >
+                ❄️ **Управление кондиционером:**
+
+
+                ⚡ **Избыток мощности:** {{ excess_pwr }} W
+
+                🔌 **Мощность Sonoff:** {{ clim_pwr }} W
+
+                🌀 **Мощность Dyson:** {{ dyson_pwr }} W
+
+                🌡️ **Целевая температура:** {{ target_temp }}
+
+                📝 **Последняя команда:** {{ last_cmd }}
+
+
+                ---
+
+                ⚙️ **Текущее состояние:**
+
+                • Розетка Sonoff: {{ '🟢 Включена' if clim_pwr_state else '⚪
+                Выключена' }}
+
+                • Розетка Dyson: {{ '🟢 Включена' if dyson_pwr_state else '⚪
+                Выключена' }}
+
+                • Авто-оптимизация: {{ '🟢 Включена' if clim_auto_state else '🔴
+                Выключена' }}
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: '{{ clim_text }}'
+              inline_keyboard:
+                - '{{ btn_clim_pwr }}'
+                - '{{ btn_dyson_pwr }}'
+                - '{{ btn_clim_auto }}'
+                - 🌡️ Изменить целевую темп.:/clim_temp_select
+                - 🔄 Обновить:/clim_menu, ⬅️ Назад:/go_back
+      - conditions:
+          - condition: template
+            value_template: '{{ cmd == ''/temp_menu'' or cb_data == ''/temp_menu'' }}'
+        sequence:
+          - variables:
+              t_living: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_2') |
+                float(0) | round(1) }}
+              t_kitchen: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_3') |
+                float(0) | round(1) }}
+              t_big_room: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_8') |
+                float(0) | round(1) }}
+              t_bedroom: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_7') |
+                float(0) | round(1) }}
+              t_boiler_room: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature') |
+                float(0) | round(1) }}
+              t_reserve: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_5') |
+                float(0) | round(1) }}
+              t_summer_kitchen: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_6') |
+                float(0) | round(1) }}
+              t_garage: >-
+                {{ states('sensor.aqara_temp_humidity_sensor_temperature_4') |
+                float(0) | round(1) }}
+              temp_text: >
+                🌡️ **Температура в доме (Обновлено в {{ now().strftime('%H:%M')
+                }}):**
+
+
+                🏠 **Жилой этаж:**
+
+                • Гостиная: **{{ t_living }} °C**
+
+                • Кухня: **{{ t_kitchen }} °C**
+
+                • Большая комната: **{{ t_big_room }} °C**
+
+                • Спальня: **{{ t_bedroom }} °C**
+
+
+                🛖 **Цокольный этаж:**
+
+                • Котельная: **{{ t_boiler_room }} °C**
+
+                • Летняя кухня: **{{ t_summer_kitchen }} °C**
+
+                • Гараж: **{{ t_garage }} °C**
+
+                • Резерв: **{{ t_reserve }} °C**
+          - action: script.telegram_otvet
+            data:
+              event_type: '{{ event_type }}'
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              callback_query_id: '{{ cb_id }}'
+              message: '{{ temp_text }}'
+              inline_keyboard:
+                - 🔄 Обновить:/temp_menu, ⬅️ Назад:/go_back
+mode: single

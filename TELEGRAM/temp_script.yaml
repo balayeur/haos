@@ -1,0 +1,41 @@
+alias: Telegram otvet
+description: Автоматически выбирает send_message или edit_message на основе event_type
+mode: parallel
+fields:
+  event_type:
+    description: 'Тип события (telegram_command или telegram_callback) '
+    required: true
+    example: telegram_callback
+  chat_id:
+    description: ID чата Telegram
+    required: true
+  message_id:
+    description: ID сообщения (обязательно для telegram_callback)
+    required: false
+  message:
+    description: Текст отправляемого или обновляемого сообщения
+    required: true
+  inline_keyboard:
+    description: Массив с inline-кнопками
+    required: false
+sequence:
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: '{{ event_type == ''telegram_callback'' }}'
+        sequence:
+          - action: telegram_bot.edit_message
+            data:
+              chat_id: '{{ chat_id }}'
+              message_id: '{{ message_id }}'
+              message: '{{ message }}'
+              inline_keyboard: '{{ inline_keyboard | default([], true) }}'
+      - conditions:
+          - condition: template
+            value_template: '{{ event_type == ''telegram_command'' }}'
+        sequence:
+          - action: telegram_bot.send_message
+            data:
+              target: '{{ chat_id }}'
+              message: '{{ message }}'
+              inline_keyboard: '{{ inline_keyboard | default([], true) }}'

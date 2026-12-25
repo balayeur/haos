@@ -1,0 +1,42 @@
+# ============================================================
+# 2) СКРИПТ script.telegram_otvet
+# ============================================================
+alias: Telegram otvet
+description: Сам выбирает send_message / edit_message
+mode: parallel
+fields:
+  ctx:
+    description: "Контекст: event_type, chat_id, message_id, callback_query_id"
+    required: true
+    selector:
+      object:
+  message:
+    description: Текст сообщения
+    required: true
+  inline_keyboard:
+    description: Inline-кнопки
+    required: false
+sequence:
+  - if: "{{ ctx.event_type == 'telegram_callback' }}"
+    then:
+      # убирает «часики» на нажатой кнопке
+      - action: telegram_bot.answer_callback_query
+        continue_on_error: true
+        data:
+          callback_query_id: "{{ ctx.callback_query_id }}"
+          message: " "
+      # continue_on_error: если текст не изменился, Telegram вернёт
+      # "message is not modified" — это не должно ронять сценарий
+      - action: telegram_bot.edit_message
+        continue_on_error: true
+        data:
+          chat_id: "{{ ctx.chat_id }}"
+          message_id: "{{ ctx.message_id }}"
+          message: "{{ message }}"
+          inline_keyboard: "{{ inline_keyboard | default([], true) }}"
+    else:
+      - action: telegram_bot.send_message
+        data:
+          target: "{{ ctx.chat_id }}"
+          message: "{{ message }}"
+          inline_keyboard: "{{ inline_keyboard | default([], true) }}"
