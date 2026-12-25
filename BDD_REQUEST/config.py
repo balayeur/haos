@@ -1,0 +1,5 @@
+# config.py
+CONFIG = {
+    'ha_url': 'http://192.168.1.36:8123',
+    'ha_token': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiIzMWZkOGE5YmY5OGI0MGZiODRhOTI5ZDJjZTEyOWUxYiIsImlhdCI6MTc2MjU0NjMxMiwiZXhwIjoyMDc3OTA2MzEyfQ.KjqBHhLHbIaXwUTDw9CwTZVR7ZPE06C9AaYkXmZI6tA'
+}
